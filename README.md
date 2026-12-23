@@ -24,6 +24,7 @@ No paid services/models, cards, billing activation, overages, auto-refill, self-
 
 - [Threat model](docs/THREAT_MODEL.md)
 - [Recovery authorization contract](docs/RECOVERY_AUTHORIZATION_CONTRACT.md)
+- [Immutable proposal and atomic authorization design](docs/RECOVERY_PROPOSAL_ATOMIC_AUTHORIZATION.md)
 - [Operator checklist](docs/OPERATOR_SETUP.md)
 - [Separate CircleCI config-source migration plan](docs/CIRCLECI_CONFIG_SOURCE_PLAN.md)
 - [Security policy](SECURITY.md)
