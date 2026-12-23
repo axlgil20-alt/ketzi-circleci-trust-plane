@@ -31,7 +31,8 @@ Do not mark steps complete from a saved screen alone; retain evidence and verify
 - [ ] Keep `ci_pipeline_events`, `ketzi_factory_tasks`, and other internal tables inaccessible to `anon` and `authenticated`; RLS enabled with no public policies is intentional for the current service-only design.
 - [ ] Keep factory SECURITY DEFINER functions restricted to `postgres` and `service_role`; fixed empty search_path is now applied to all eight inspected factory functions.
 - [ ] Expired `awaiting_approval` tasks are terminal `failed` tasks and require a fresh proposal and human approval.
-- [ ] Implement the immutable proposal, verified approval evidence, and one-transaction authorization/enqueue RPC before any repair dispatch.
+- [x] Deploy empty, locked `ci_recovery_proposals` and `ci_recovery_approval_receipts` schema (RLS enabled/forced; no policies; no grants to runtime/API roles). This creates no execution path.
+- [ ] Implement proposal creation, verified approval evidence, and one-transaction authorization/enqueue RPC before any repair dispatch.
 - [ ] Review security advisors. Current remaining findings include the expected no-policy RLS notices and `pg_net` in `public`; investigate extension dependencies before attempting to move it.
 
 ## Go-live gate
