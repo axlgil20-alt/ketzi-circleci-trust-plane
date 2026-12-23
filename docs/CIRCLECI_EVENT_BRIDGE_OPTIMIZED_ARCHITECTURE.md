@@ -251,3 +251,10 @@ It creates `private.ci_recovery_execution_tasks`, a non-exposed execution ledger
 The table has RLS + FORCE RLS, no grants to `PUBLIC`, `anon`, `authenticated`, or `service_role`; only the database owner has direct table privileges. Its guard trigger prevents deletion, identity changes, invalid state transitions, stale-lease completion, and invalid reclaim attempts. Structural metadata confirms the table exists, the guard trigger is installed, and it has zero rows.
 
 This is a dormant, isolated ledger only. No attestation writer, authorization RPC, claim RPC, worker, or catalog task is deployed. No task can be executed through this table yet. The existing generic queue and its dispatch trigger were not modified.
+
+
+## Latest REDTEAM runtime review
+
+A source-level and live-schema audit was added in `docs/REDTEAM_EVENT_BRIDGE_RUNTIME_AUDIT.md`. It confirms that Event Bridge v7 only authenticates and records events; the existing generic dispatcher v10 remains limited to its two existing task IDs; and the private recovery execution ledger is isolated and dormant. The audit also records that ingress may store events with unknown roles or missing branch/SHA, so Commander must re-evaluate all eligibility from trusted database policy before drafting a proposal. The generic queue and dispatcher must not be reused for recovery.
+
+The next implementation gate is not "connect webhook to Commander." It is: define and review one dedicated recovery task/handler, then build the narrow proposal and verifier RPCs around that exact task. Until that catalog entry and handler exist, no authorization or dispatch path should be enabled.
