@@ -1,6 +1,6 @@
 # Commander AI Advisory Layer — Provider, Privacy, and Authority Contract
 
-Status: architecture specification only. No model invocation, provider credential, deployment, or autonomous execution is enabled by this document.
+Status: architecture specification plus deployed, hard-disabled advisory endpoint. No model invocation or autonomous execution is enabled.
 
 ## Decision
 
@@ -115,7 +115,7 @@ The response schema must reject arbitrary task IDs, paths, shell commands, tool 
 - Supabase project currently lists three ACTIVE Edge Functions: `financial-advisor` v5, `circleci-event-bridge` v7, and `ketzi-circleci-dispatch` v10.
 - `financial-advisor` currently reads generic provider configuration from `KETZI_AI_API_KEY`, `KETZI_AI_MODEL`, and `KETZI_AI_CHAT_COMPLETIONS_URL`; it is user-authenticated and has a server-side quota RPC. The deployed source inspection does not establish which provider/model values are configured in secrets.
 - `circleci-event-bridge` is intake-only and returns `automation_triggered: false`.
-- No dedicated Commander AI advisory function was found in the current Edge Function inventory.
+- Dedicated `commander-ai-advisor` Edge Function is deployed at v5 but remains hard-disabled; it is not yet connected to Commander or Event Bridge.
 - No AI credentials or secret values were read or changed as part of this architecture work.
 
 ## Non-negotiable authority rule
@@ -123,10 +123,28 @@ The response schema must reject arbitrary task IDs, paths, shell commands, tool 
 Gemini can advise Commander. Gemini cannot be Commander. Commander cannot self-approve. Builder cannot self-authorize. QA and Release Guardian remain independent gates. No LLM output can create a permission, task capability, or execution record.
 
 
-## Live deployment update — 2026-12-22
+## Live deployment update — 2026-12-22 (version 5)
 
-A dedicated Supabase Edge Function `commander-ai-advisor` has now been deployed at version 4 with `verify_jwt=true`. It is deliberately hard-disabled in source via `const ADVISOR_ENABLED = false`; the handler exits before parsing a request or reading a Gemini key. No Gemini API call has been made, and no key or secret was read or changed.
+The dedicated Supabase Edge Function `commander-ai-advisor` is deployed at version 5 and deliberately remains hard-disabled via `const ADVISOR_ENABLED = false`. No Gemini API call has been made, and no Gemini or Commander secret was read, created, or changed.
 
-The implementation accepts only a four-field enumerated diagnostic envelope and validates a strict enum-only response. It is not connected to Commander or Event Bridge yet. Before enablement, it still requires service-to-service identity authorization, durable per-event idempotency, a server-side request ceiling, verified project-level Free-tier eligibility, and explicit acceptance of Google's Free-tier data-use terms.
+Version 5 adds:
+- Mandatory Commander-only shared-secret authentication using `COMMANDER_ADVISOR_CALLER_SECRET` and the `x-commander-internal-token` header. `verify_jwt=false` is used for this server-to-server endpoint, but the handler rejects requests unless its own credential is configured and valid.
+- A bounded event key that is hashed before persistence and never sent to Google; only four allowlisted diagnostic enums reach Gemini.
+- Durable event idempotency and a 50-unique-event daily ceiling, backed by private RLS/FORCE RLS tables and service_role-only SECURITY DEFINER RPCs with an empty search_path.
+- Cached enum-only results, digest-conflict rejection, and fail-closed provider error handling. Provider failures are marked unavailable; no automatic retries.
+- No raw webhook payload, logs, code, repository names, commit SHAs, UUIDs, approval evidence, OIDC tokens, or secrets are stored or sent to Google.
 
-See [COMMANDER_AI_ADVISOR_DEPLOYMENT_RECORD_2026-12-22.md](COMMANDER_AI_ADVISOR_DEPLOYMENT_RECORD_2026-12-22.md) for the exact deployed version and remaining gates. The model candidate remains `gemini-3.5-flash-lite`: Google's current model/pricing docs list it as stable and show Free-tier input/output as free of charge, but Free-tier availability is project/account-dependent and Free-tier content may be used to improve Google's products. No billing/card/prepayment/paid fallback is permitted.
+The new database objects are:
+- `private.commander_ai_advisory_requests`
+- `private.commander_ai_advisory_daily_usage`
+- `public.commander_ai_advisory_begin`
+- `public.commander_ai_advisory_complete`
+- `public.commander_ai_advisory_unavailable`
+
+Direct table grants are absent; the three RPCs are executable only by `service_role`. Security metadata was inspected after deployment: both tables have RLS and FORCE RLS; the RPCs are SECURITY DEFINER with empty search_path; anon/authenticated/PUBLIC cannot execute them.
+
+Still outstanding: securely provision the Commander caller secret; connect Commander sanitizer/runtime; confirm actual project Free-tier eligibility and obtain explicit acceptance of Google's data-use terms; implement expiry cleanup; then consider one synthetic non-sensitive inference. Do not enable real CI-derived inputs yet.
+
+See [COMMANDER_AI_ADVISOR_DEPLOYMENT_RECORD_2026-12-22.md](COMMANDER_AI_ADVISOR_DEPLOYMENT_RECORD_2026-12-22.md) for the full deployment and gate record.
+
+**Authority remains unchanged:** Gemini advises only. Commander policy owns all decisions. Gemini cannot invoke tools, select tasks, approve, authorize, or direct robots. No robot, KETZI production code, Android, Event Bridge v7, generic dispatcher v10, CircleCI configuration, or task catalog was changed.
