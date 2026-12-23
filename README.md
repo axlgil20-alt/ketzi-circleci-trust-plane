@@ -25,6 +25,7 @@ No paid services/models, cards, billing activation, overages, auto-refill, self-
 - [Threat model](docs/THREAT_MODEL.md)
 - [Recovery authorization contract](docs/RECOVERY_AUTHORIZATION_CONTRACT.md)
 - [Operator checklist](docs/OPERATOR_SETUP.md)
+- [Separate CircleCI config-source migration plan](docs/CIRCLECI_CONFIG_SOURCE_PLAN.md)
 - [Security policy](SECURITY.md)
 
 Do not place private KETZI source, production data, secrets, or the eight robot definitions in this repository. This repository does not enable autonomous execution.
