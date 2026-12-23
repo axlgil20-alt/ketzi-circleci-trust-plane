@@ -14,7 +14,7 @@ Public, isolated control plane for a zero-cost, fail-closed authorization bounda
 
 ## Status
 
-The public repository exists on `main`. The separate KETZI Supabase Event Bridge and event ledger exist. This repository currently contains architecture and security documentation only. A CircleCI config-source binding, active GitHub ruleset, OIDC verifier, webhook subscription, proposal schema/RPC, and repair dispatcher are **not yet verified as configured**.
+The public repository exists on `main`. The separate KETZI Supabase Event Bridge and event ledger exist. Empty, locked recovery-proposal and approval-receipt tables are now deployed in Supabase; no runtime role can access them and no authorization/enqueue RPC exists. This repository contains architecture and security documentation only. A CircleCI config-source binding, active GitHub ruleset, OIDC verifier, webhook subscription, proposal-creation/approval-verification path, atomic authorization RPC, and repair dispatcher are **not yet verified as configured**.
 
 ## Zero-cost
 
@@ -24,7 +24,7 @@ No paid services/models, cards, billing activation, overages, auto-refill, self-
 
 - [Threat model](docs/THREAT_MODEL.md)
 - [Recovery authorization contract](docs/RECOVERY_AUTHORIZATION_CONTRACT.md)
-- [Immutable proposal and atomic authorization design](docs/RECOVERY_PROPOSAL_ATOMIC_AUTHORIZATION.md)
+- [Immutable proposal and atomic authorization design](docs/RECOVERY_PROPOSAL_ATOMIC_AUTHORIZATION.md) (schema deployed; execution gates not implemented)
 - [Operator checklist](docs/OPERATOR_SETUP.md)
 - [Separate CircleCI config-source migration plan](docs/CIRCLECI_CONFIG_SOURCE_PLAN.md)
 - [Security policy](SECURITY.md)
