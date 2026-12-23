@@ -121,3 +121,12 @@ The response schema must reject arbitrary task IDs, paths, shell commands, tool 
 ## Non-negotiable authority rule
 
 Gemini can advise Commander. Gemini cannot be Commander. Commander cannot self-approve. Builder cannot self-authorize. QA and Release Guardian remain independent gates. No LLM output can create a permission, task capability, or execution record.
+
+
+## Live deployment update — 2026-12-22
+
+A dedicated Supabase Edge Function `commander-ai-advisor` has now been deployed at version 4 with `verify_jwt=true`. It is deliberately hard-disabled in source via `const ADVISOR_ENABLED = false`; the handler exits before parsing a request or reading a Gemini key. No Gemini API call has been made, and no key or secret was read or changed.
+
+The implementation accepts only a four-field enumerated diagnostic envelope and validates a strict enum-only response. It is not connected to Commander or Event Bridge yet. Before enablement, it still requires service-to-service identity authorization, durable per-event idempotency, a server-side request ceiling, verified project-level Free-tier eligibility, and explicit acceptance of Google's Free-tier data-use terms.
+
+See [COMMANDER_AI_ADVISOR_DEPLOYMENT_RECORD_2026-12-22.md](COMMANDER_AI_ADVISOR_DEPLOYMENT_RECORD_2026-12-22.md) for the exact deployed version and remaining gates. The model candidate remains `gemini-3.5-flash-lite`: Google's current model/pricing docs list it as stable and show Free-tier input/output as free of charge, but Free-tier availability is project/account-dependent and Free-tier content may be used to improve Google's products. No billing/card/prepayment/paid fallback is permitted.
