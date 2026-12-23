@@ -15,11 +15,11 @@ Status: deployed, connected to Commander source as an optional adapter, but infe
 
 - Project: `wwdvdzasuhswjnsgkcpp`
 - Function: `commander-ai-advisor`
-- Deployed version: `6`
+- Deployed version: `7`
 - Status: `ACTIVE` (deployment status only)
 - Platform JWT verification: `false`; the handler enforces a dedicated Commander-only shared secret before parsing requests.
 - Source kill switch: `const ADVISOR_ENABLED = false`.
-- Source digest: `baa2d95d0988a3b8c8c0b798372da69e6f936e83fa6df38a1cbc98dc06987810`.
+- Source digest: `452253fb06eee66a79a10a8a2a1c3f93430f2a9343297620854448eb745d1728`.
 
 The handler requires `COMMANDER_ADVISOR_CALLER_SECRET` (minimum 32 characters) in the `x-commander-internal-token` header. The secret has not been provisioned, read, or changed. Missing secret returns 503; invalid secret returns 401. Even with correct authentication, the hard-coded kill switch returns 503 before parsing the request or reading the Gemini API key.
 
@@ -118,3 +118,8 @@ Event Bridge documentation commit: `66206210de30af86a6f983169cfd04cdf4439276`.
 - Supabase Edge Function secrets: https://supabase.com/docs/guides/functions/secrets
 - Gemini 3.5 Flash-Lite: https://docs.cloud.google.com/gemini/platform/models/guides/gemini-3-5-flash-lite
 - Gemini API pricing: https://ai.google.dev/gemini-api/docs/pricing
+
+
+## Advisor v7 update
+
+Version 7 adds the enum `QUALITY_GATE_FAILURE`. Commander deterministically derives `TEST_FAILURE` only from a failed QA-role job and `QUALITY_GATE_FAILURE` from failed independent review roles (REDTEAM, ANALYZE, DEBUG, Release Guardian). Builder, Commander and Scout failures remain `UNKNOWN` because webhook completion metadata does not prove their root cause. Evidence completeness remains `partial` and retryability remains `human_only`; therefore model output cannot suggest an autonomous retry or repair. The function remains hard-disabled.
