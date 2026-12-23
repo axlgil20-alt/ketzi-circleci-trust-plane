@@ -20,7 +20,7 @@ The proposal schema should reference `ci_pipeline_events(event_id)`, not duplica
 
 ### `public.ci_recovery_proposals`
 
-One row represents one proposal version. The additive schema has now been deployed to Supabase project `wwdvdzasuhswjnsgkcpp` with the constraints and fields below. No proposal rows have been created. All privileges are revoked from `PUBLIC`, `anon`, `authenticated`, and `service_role`; RLS is enabled and forced, with no policies. The table is intentionally inert until narrowly scoped server-side functions are implemented. Follow-up migrations `ci_recovery_schema_immutability_guards` and `ci_recovery_proposal_expiry_transition_guard` add a database trigger that freezes proposal identity/policy fields, restricts state transitions, and rejects approvals at or after expiry.
+One row represents one proposal version. The additive schema has now been deployed to Supabase project `wwdvdzasuhswjnsgkcpp` with the constraints and fields below. No proposal rows have been created. All privileges are revoked from `PUBLIC`, `anon`, `authenticated`, and `service_role`; RLS is enabled and forced, with no policies. The table is intentionally inert until narrowly scoped server-side functions are implemented. Follow-up migrations `ci_recovery_schema_immutability_guards`, `ci_recovery_proposal_expiry_transition_guard`, and `ci_recovery_consumption_expiry_guard` add a database trigger that freezes proposal identity/policy fields, restricts state transitions, and rejects both approvals and consumption at or after expiry.
 
 Deployed columns:
 
