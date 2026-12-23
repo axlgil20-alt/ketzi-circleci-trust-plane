@@ -52,10 +52,10 @@ No real CircleCI payload, logs, code, diffs, source identifiers, branch names, c
 
 Supabase returned:
 - function slug: `commander-ai-advisor`
-- deployed version: `4`
+- deployed version: `6`
 - status: `ACTIVE`
-- `verify_jwt=true`
-- deployment source digest: `a5f44f56e7079ed1c574f02c90ffa6b650ade400edad849791989bb3e101ad0b`
+- `verify_jwt=false` (custom Commander-only token required in-handler)
+- deployment source digest: `baa2d95d0988a3b8c8c0b798372da69e6f936e83fa6df38a1cbc98dc06987810`
 
 The deployment result verifies publication of version 4, not runtime inference. No tests or synthetic inference calls were run, consistent with the architecture-first instruction.
 
@@ -73,7 +73,7 @@ No changes to the eight robots, private KETZI repository, Android app, Event Bri
 - Supabase Edge Function authentication: https://supabase.com/docs/guides/functions/auth
 
 
-## Version 5 — service identity, durable idempotency, and daily ceiling
+## Version 6 — service identity, durable idempotency, and daily ceiling
 
 Version 5 is deployed but remains hard-disabled for inference.
 
