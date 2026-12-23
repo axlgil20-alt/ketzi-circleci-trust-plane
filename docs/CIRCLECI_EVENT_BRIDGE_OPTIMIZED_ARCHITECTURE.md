@@ -193,3 +193,45 @@ Use only the already-existing Supabase Free project, CircleCI Free allocation, G
 - GitHub ruleset availability: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets
 - GitHub protected branch availability: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches
 - Supabase Edge Function secrets: https://supabase.com/docs/guides/functions/secrets
+
+
+## REDTEAM implementation addendum — existing queue side-effect boundary
+
+A direct inspection of the live Postgres function and trigger definitions found a critical integration constraint:
+
+- `ketzi_factory_enqueue` is a SECURITY DEFINER function that accepts a task ID and commit SHA from the server caller and inserts into the shared `ketzi_factory_tasks` table.
+- An AFTER INSERT/UPDATE trigger on that table calls `ketzi_factory_dispatch_probe_webhook()` for exactly two existing task IDs: `FACTORY_CONNECTIVITY_PROBE` and `SMART_KART_TRIAL_APK_DISPATCH`.
+- For those two IDs, the trigger sends an HTTP request to the existing `ketzi-circleci-dispatch` Edge Function using the Vault secret. A trigger failure raises an exception and can abort the queue write.
+- The generic `ketzi_factory_claim` function accepts a task ID parameter and claims matching pending tasks for a service-role caller.
+
+This means a recovery design must not reuse either existing task ID, must not invoke the existing generic dispatch function as an authorization shortcut, and must not place unapproved recovery work into the shared queue where a generic poller could claim it.
+
+### Required improvement: isolated recovery execution lane
+
+Before implementing the authorization RPC, create a dedicated `private.ci_recovery_execution_tasks` table (or another non-exposed schema) that is not watched by the generic queue trigger and is not visible to existing generic pollers. It must have:
+
+- One unique row per proposal and one unique idempotency key.
+- A foreign key to the proposal and its immutable approval receipt.
+- The exact catalog task ID, commit SHA, catalog fingerprint, path-policy fingerprint, role, and immutable task payload fingerprint.
+- States limited to `authorized`, `claimed`, `completed`, `failed`, and `expired`.
+- A short lease, bounded attempts, and a maximum execution deadline.
+- RLS + FORCE RLS where supported, no grants to `PUBLIC`, `anon`, or `authenticated`, and no direct table grants to general worker roles.
+- A dedicated claim RPC that verifies service identity and the linked proposal is consumed, the receipt exists, the attestation was consumed exactly once, and the task is still within its execution window.
+
+The authorization transaction must insert the receipt, consume the attestation, consume the proposal, and create the isolated execution record atomically. It must never call `ketzi_factory_enqueue`.
+
+A dedicated recovery worker should claim only through the dedicated RPC and should receive only immutable, catalog-derived task inputs. Its service credential must not be reused by the generic KETZI worker fleet. If credential separation cannot be achieved, leave recovery dispatch disabled.
+
+### Why no queue migration was applied yet
+
+There is no reviewed Event Bridge recovery task in the current robot catalog, and no recovery handler or isolated worker exists. Creating an empty queue or authorization RPC now would give the appearance of readiness without a valid executable target. Therefore, the isolated-lane design is recorded first; no queue rows, robot definitions, generic dispatchers, or production tasks were modified.
+
+### Current direct database findings
+
+- `ci_pipeline_events`, proposals, approval receipts, OIDC attestations, and conflict quarantine all currently have zero rows.
+- Proposal constraints enforce branch `main`, cost exactly zero, paid fallback false, known robot roles, SHA-256 fingerprints, expiry, and state transitions.
+- Attestation and receipt triggers enforce append-only/one-use behavior.
+- The attestation table has no direct service-role table grants; the future verifier must write through a narrowly scoped server-only RPC rather than adding broad table grants.
+- The existing shared queue has an external HTTP side-effect trigger for the two task IDs named above. Recovery must remain outside that queue.
+
+This is an architectural hard stop, not a test failure. It prevents the new recovery mechanism from accidentally activating the existing Smart Kart/Commander dispatch path.
