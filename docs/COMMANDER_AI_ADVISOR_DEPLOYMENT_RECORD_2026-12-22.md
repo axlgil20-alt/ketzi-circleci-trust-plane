@@ -102,6 +102,23 @@ Both values are written to the Supabase Edge Function secret store by the deploy
 KETZI repo config commit: `780b79ccfa0375982f57ec5cf6d130a8311db6e9`.
 Event Bridge documentation commit: `66206210de30af86a6f983169cfd04cdf4439276`.
 
+## Event Bridge v8 — atomic persistence
+
+A timing review against CircleCI's documented webhook response window found that the v7 duplicate/conflict path could make up to three sequential REST calls. Version 8 now sends one PostgREST RPC request to `public.ci_event_bridge_record` with a 4.5-second client deadline.
+
+The RPC performs event insertion, duplicate digest comparison, and conflict quarantine in one Postgres transaction. It validates the exact project UUID and slug plus event type/status/shape, identifiers, role, timestamp and digest. Same ID+digest returns `duplicate`; same ID with a different digest records only the old/new payload hashes and event metadata in quarantine. It never stores the raw webhook body and never dispatches automation.
+
+Verified live security metadata: SECURITY DEFINER, empty `search_path`, EXECUTE for service_role only; anon/authenticated cannot execute. The live v8 Edge Function source was compared with `supabase/functions/circleci-event-bridge/index.ts` on KETZI `main` and the contents match.
+
+- Function: `circleci-event-bridge` v8
+- Source digest: `b30e1e9653bebc40155d014eb36093275e069b6d8be15f4305510fb3519e5989`
+- Database migrations: `20261223021041_ci_event_bridge_atomic_record_rpc`, `20261223021050_ci_event_bridge_atomic_record_validation_hardening`
+- KETZI code sync commit: `391f90fd3a1554791cbaaba37763483133bfb2ec`
+- Migration source commits: `ac1b5f5fa5b33a29890c39874b643351abe7a393`, `c3c8b8b903991346576dcb3d09d09565f09adb17`
+- Documentation commit: `72bb37fbf803e72d747d6a8e2ec033bfedab6459`
+
+The CircleCI deployment workflow has not been run, and no live webhook was sent. The database event ledger remains empty at the latest inspection.
+
 ## Safety non-changes
 
 - No changes to the eight robot definitions or `robots/registry.json`.
