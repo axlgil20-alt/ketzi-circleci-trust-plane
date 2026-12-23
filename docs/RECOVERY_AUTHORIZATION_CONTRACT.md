@@ -1,6 +1,6 @@
 # Recovery Authorization Contract
 
-Design contract only. This document does not implement or enable recovery.
+Design contract only. This document does not enable autonomous recovery.
 
 ## Event eligibility
 
@@ -13,6 +13,8 @@ Bind exactly one event to proposal UUID, event ID, idempotency key, CircleCI pro
 ## Human approval
 
 Use an approval job in the same workflow. The privileged downstream job independently queries CircleCI workflow/job API and verifies approval job type, success status, workflow/project binding, approver identity, and timestamp. Record workflow ID, approval job ID, approver ID, and time. Do not attach privileged contexts to the hold job; restrict the downstream job.
+
+An expired approval is terminal for that task attempt. It must never transition itself back to `pending` or become claimable because the source SHA still matches. A fresh proposal and a new explicit human approval are required.
 
 ## OIDC V3
 
@@ -38,3 +40,5 @@ Accept only proposal UUID; load authoritative fields from DB. Use closed task al
 Any missing/mismatched claim, unknown role/task, expired proposal, stale SHA, changed catalog, failed approval, duplicate, timeout, or uncertain result means blocked/manual review. No automatic retry, Builder assignment, or autonomous execution on ambiguous outcomes.
 
 Current Event Bridge is intake-only and Commander review is triage-only. Proposal table, approval-verification path, atomic approval/enqueue RPC, and proposal-bound dispatcher are not implemented. Do not widen the existing closed dispatcher map with arbitrary repair tasks.
+
+The existing `ketzi_factory_claim` routine has been hardened so expired `awaiting_approval` tasks become terminal `failed` records with an explicit expiry reason. That change does not create a new approval path or authorize any task.
