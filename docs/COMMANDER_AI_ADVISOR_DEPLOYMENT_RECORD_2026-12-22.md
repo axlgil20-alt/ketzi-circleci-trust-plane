@@ -90,6 +90,18 @@ If Free-tier access is unavailable, stop. Do not attach a card, enable billing, 
 4. Commander connection: manual deterministic triage exists; optional Gemini adapter is now connected in source but remains disabled. No real event delivery was confirmed; the event ledger was empty at the last inspected status query.
 5. Deployment: CircleCI configuration contains a manual `deploy-event-bridge` workflow with an approval hold and restricted `ketzi-supabase-deploy` context. `run_mode` defaults to `disabled`; no deployment workflow was triggered. This is approval-gated manual deployment, not automatic deployment on every push.
 
+## CircleCI deploy workflow correction
+
+A review of the private KETZI `.circleci/config.yml` found that the Event Bridge deploy job previously uploaded the HMAC signing secret but omitted the required `CIRCLECI_EXPECTED_PROJECT_SLUG` setting. The job now pins and validates:
+
+- `SUPABASE_PROJECT_REF=wwdvdzasuhswjnsgkcpp`
+- `CIRCLECI_EXPECTED_PROJECT_SLUG=github/ketzi-ai-studio/New-new-import.`
+
+Both values are written to the Supabase Edge Function secret store by the deployment job before it deploys only `circleci-event-bridge`. The existing `ketzi-supabase-deploy` context supplies the Supabase access token and HMAC secret. The workflow remains manual-only, branch-filtered to `main`, approval-gated, and disabled on ordinary pushes. No pipeline was triggered.
+
+KETZI repo config commit: `780b79ccfa0375982f57ec5cf6d130a8311db6e9`.
+Event Bridge documentation commit: `66206210de30af86a6f983169cfd04cdf4439276`.
+
 ## Safety non-changes
 
 - No changes to the eight robot definitions or `robots/registry.json`.
