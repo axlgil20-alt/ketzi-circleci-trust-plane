@@ -35,7 +35,7 @@ Convert CircleCI delivery events into trustworthy, auditable incident records, t
 - Treat retry as distinct from repair. A retry is allowed only for a known transient class, with a bounded retry count and no source change.
 - Commander may create an immutable proposal draft only if a task already exists in the reviewed closed catalog and its role/domain/paths match.
 - A proposal contains one task ID, one base SHA, exact catalog and path-allowlist fingerprints, evidence digest, zero-dollar ceiling, no paid fallback, and a short expiry.
-- If no existing catalog task is appropriate, stop and request an operator-reviewed catalog change. Never invent a task ID or widen paths.
+- If no existing catalog task is appropriate, stop and request an operator-reviewed catalog change. Never invent a task ID or widen paths. Current `robots/tasks/catalog.json` inspection found no Event Bridge/webhook/recovery repair task; therefore Commander must not create or dispatch a recovery proposal for this subsystem yet.
 
 ### Stage 5 — Independent authorization and dispatch
 - The operator approves a dedicated CircleCI approval job.
@@ -99,3 +99,8 @@ Convert CircleCI delivery events into trustworthy, auditable incident records, t
 The deployed conflict-quarantine ledger was added in migration `ci_webhook_delivery_conflict_quarantine`. It stores the event ID, original and incoming SHA-256 digests, project identity, event type, and receipt time; it never stores the raw webhook body. The service role can INSERT but cannot SELECT through table grants; anonymous/authenticated roles have no access. RLS is enabled and forced. Updates and deletes are rejected by an append-only trigger.
 
 Edge Function v7 is active with `verify_jwt=false` because the function authenticates CircleCI using its own raw-body HMAC verification. The project slug is no longer hardcoded: the function requires `CIRCLECI_EXPECTED_PROJECT_SLUG` and returns 503 until the operator sets the exact authoritative slug. A same-ID/same-digest retry returns 202 as an ignored duplicate. A same-ID/different-digest delivery is durably quarantined and then returns 202; if quarantine persistence fails, the function returns 503 so CircleCI can retry. No Commander action or queue operation is invoked by either path.
+
+
+## Closed-catalog compatibility check
+
+The current private-repository task catalog was inspected on `main`. Its eight task IDs do not include a CircleCI Event Bridge, webhook, or recovery-repair task. The existing `FACTORY_DISPATCH_PROVENANCE` task is already marked completed and is not a substitute for an Event Bridge repair scope. Do not reuse it, change task status, or create a proposal against it. Stage 4 proposal creation remains blocked until an operator reviews and explicitly adds a narrow, zero-cost task with exact role/domain/path bounds and evidence requirements.
