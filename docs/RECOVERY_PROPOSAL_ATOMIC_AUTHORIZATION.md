@@ -1,6 +1,6 @@
 # Recovery Proposal and Atomic Authorization Design
 
-Status: architecture specification only. No proposal table, approval verifier, authorization RPC, or dispatcher is deployed by this document. Autonomous execution remains disabled.
+Status: architecture specification plus inert database schema. Proposal, receipt, and verification-attestation tables are deployed empty and locked. No approval verifier, proposal-creation RPC, atomic authorization RPC, or proposal-bound dispatcher is deployed. Autonomous execution remains disabled.
 
 ## Trust boundaries
 
@@ -66,6 +66,24 @@ Append-only evidence, one receipt per consumed proposal:
 - `verification_policy_version text not null`
 
 Do not store the raw OIDC token, CircleCI API token, webhook secret, or full unredacted API response. Store hashes and the minimum identifiers required for audit. Revoke UPDATE/DELETE from runtime roles; only insert through the authorization RPC.
+
+### `public.ci_recovery_verification_attestations`
+
+A third additive table has now been deployed empty. It is RLS-enabled and FORCE RLS, with all privileges revoked from `PUBLIC`, `anon`, `authenticated`, and `service_role`. It is not yet writable by any runtime path.
+
+Each row is a short-lived, one-use server-side verification attestation binding:
+- Exact proposal and source event.
+- Exact CircleCI project, pipeline, workflow, approval job, and allowlisted approver identity.
+- CircleCI approval timestamp and response digest.
+- OIDC issuer, subject, audience, token digest, and claims digest.
+- Unique nonce digest and immutable verification-policy version.
+- Verification and expiry timestamps; maximum lifetime is five minutes.
+- A single `consumed_at` transition, permitted only once and only before expiry.
+
+The database trigger makes all attestation identity/evidence fields immutable, rejects deletion, and permits only the one-time consumption timestamp transition. The trigger is SECURITY INVOKER with an empty search path. No raw OIDC token, CircleCI API token, webhook secret, or full API response is stored. Migration: `20261223012449_ci_recovery_verification_attestation_ledger`.
+
+This table is an evidence ledger, not proof by itself. Only a trusted verifier may create an attestation after independently validating the OIDC signature/JWKS and CircleCI approval API response. The later atomic RPC must lock and consume the attestation and re-check its exact proposal/event/workflow/job bindings in the same transaction as queue insertion.
+
 
 ## Proposal creation
 
@@ -140,8 +158,8 @@ The dispatcher accepts only a proposal UUID or a queue-task UUID created by the 
 - Event ledger and HMAC-verifying intake Edge Function: deployed; webhook subscription/signing secret not yet verified as configured.
 - Commander event review: read/triage only; no enqueue.
 - Approval expiry fail-closed and fixed empty search_path on inspected factory SECURITY DEFINER functions: deployed.
-- Proposal and receipt tables: deployed as empty, locked schema only; no runtime role has table privileges. Proposal identity/policy fields are trigger-immutable; receipt rows are append-only.
-- CircleCI approval verifier and OIDC signature verifier: not implemented.
+- Proposal, receipt, and verification-attestation tables: deployed empty and locked; no runtime role has table privileges. Proposal identity/policy fields are trigger-immutable; receipts are append-only; attestations permit only one-time consumption before a five-minute expiry. Attestation table verified with forced RLS, zero rows, zero runtime grants, SECURITY INVOKER guard, and empty search_path.
+- CircleCI approval verifier and OIDC signature/JWKS verifier: not implemented; the current OIDC probe only decodes claims.
 - Atomic authorization/enqueue RPC: not implemented; no function can consume a proposal or enqueue from this schema.
 - Proposal-bound dispatcher: not implemented.
 - Autonomous execution: disabled.
