@@ -88,7 +88,9 @@ The expected source identities are:
 - Config: `github.com/axlgil20-alt/ketzi-circleci-trust-plane`
 - Both refs: `refs/heads/main`
 
-The private KETZI repository is on a Free organization plan. GitHub's current plan matrix does not provide protected-branch/ruleset enforcement for private organization repositories on Free; public repositories can use these protections on Free. Therefore, do not claim the private `main` branch is protected. Compensate by requiring the verifier to query CircleCI's authoritative pipeline/workflow metadata and compare the actual VCS revision to the proposal's exact 40-character commit SHA. Keep the public Trust Plane `main` protected with the available Free-plan branch protection/ruleset controls. If exact revision binding cannot be established, fail closed.
+The private KETZI repository is on a Free organization plan. GitHub's current plan matrix does not provide protected-branch/ruleset enforcement for private organization repositories on Free; public repositories can use these protections on Free. Therefore, do not claim the private `main` branch is protected. Compensate by requiring the verifier to query CircleCI's authoritative pipeline/workflow metadata and compare the actual VCS revision to the proposal's exact 40-character commit SHA. The GitHub integration could not read the private repository's protection endpoint, so its active protection state remains unconfirmed.
+
+The Trust Plane repository is public and can use GitHub Free branch protection/rulesets, but the live rulesets endpoint currently returns an empty list (`[]`). **Trust Plane `main` is not yet confirmed protected.** Configure and inspect its branch protection/ruleset manually before trusting its config source for recovery. If exact revision binding or Trust Plane protection cannot be established, fail closed.
 
 ### 6. Put the security decision in one atomic database transaction
 
@@ -173,7 +175,7 @@ Every missing secret, unknown identity, unsupported event, stale proposal, absen
 - Supabase migrations include the event ledger, proposal/receipt schema, immutable verification-attestation ledger, OIDC V3 job-identity binding, and webhook conflict quarantine.
 - `circleci-event-bridge` is deployed as ACTIVE version 7 with `verify_jwt=false`; it authenticates its own webhook signature. Its project-slug environment variable is required.
 - The five ledger tables exist and have RLS + FORCE RLS. The event ledger has service-role INSERT/SELECT/UPDATE grants; proposal, receipt, and attestation tables have no service-role table grants; conflict quarantine has service-role INSERT only. Client roles have no grants.
-- Proposal, receipt, attestation, and conflict-quarantine tables are currently empty. The event ledger's current row count must be read before claiming any event history.
+- Proposal, receipt, attestation, event, and conflict-quarantine tables currently contain zero rows.
 - No verifier, proposal-creation RPC, atomic authorization RPC, or proposal-bound dispatcher is deployed.
 - No dedicated Event Bridge recovery task exists in the current robot catalog.
 - No CircleCI webhook delivery has been proven in this rollout, and the required project-slug/HMAC/CircleCI API secrets and approver allowlist are not confirmed as configured.
