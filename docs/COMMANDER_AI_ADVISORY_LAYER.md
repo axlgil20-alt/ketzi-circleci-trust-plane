@@ -115,7 +115,7 @@ The response schema must reject arbitrary task IDs, paths, shell commands, tool 
 - Supabase project currently lists three ACTIVE Edge Functions: `financial-advisor` v5, `circleci-event-bridge` v7, and `ketzi-circleci-dispatch` v10.
 - `financial-advisor` currently reads generic provider configuration from `KETZI_AI_API_KEY`, `KETZI_AI_MODEL`, and `KETZI_AI_CHAT_COMPLETIONS_URL`; it is user-authenticated and has a server-side quota RPC. The deployed source inspection does not establish which provider/model values are configured in secrets.
 - `circleci-event-bridge` is intake-only and returns `automation_triggered: false`.
-- Dedicated `commander-ai-advisor` Edge Function is deployed at v5 but remains hard-disabled; it is not yet connected to Commander or Event Bridge.
+- Dedicated `commander-ai-advisor` Edge Function is deployed at v6 but remains hard-disabled; it is not yet connected to Commander or Event Bridge.
 - No AI credentials or secret values were read or changed as part of this architecture work.
 
 ## Non-negotiable authority rule
@@ -123,9 +123,9 @@ The response schema must reject arbitrary task IDs, paths, shell commands, tool 
 Gemini can advise Commander. Gemini cannot be Commander. Commander cannot self-approve. Builder cannot self-authorize. QA and Release Guardian remain independent gates. No LLM output can create a permission, task capability, or execution record.
 
 
-## Live deployment update — 2026-12-22 (version 5)
+## Live deployment update — 2026-12-22 (version 6)
 
-The dedicated Supabase Edge Function `commander-ai-advisor` is deployed at version 5 and deliberately remains hard-disabled via `const ADVISOR_ENABLED = false`. No Gemini API call has been made, and no Gemini or Commander secret was read, created, or changed.
+The dedicated Supabase Edge Function `commander-ai-advisor` is deployed at version 6 and deliberately remains hard-disabled via `const ADVISOR_ENABLED = false`. No Gemini API call has been made, and no Gemini or Commander secret was read, created, or changed.
 
 Version 5 adds:
 - Mandatory Commander-only shared-secret authentication using `COMMANDER_ADVISOR_CALLER_SECRET` and the `x-commander-internal-token` header. `verify_jwt=false` is used for this server-to-server endpoint, but the handler rejects requests unless its own credential is configured and valid.
@@ -148,3 +148,6 @@ Still outstanding: securely provision the Commander caller secret; connect Comma
 See [COMMANDER_AI_ADVISOR_DEPLOYMENT_RECORD_2026-12-22.md](COMMANDER_AI_ADVISOR_DEPLOYMENT_RECORD_2026-12-22.md) for the full deployment and gate record.
 
 **Authority remains unchanged:** Gemini advises only. Commander policy owns all decisions. Gemini cannot invoke tools, select tasks, approve, authorize, or direct robots. No robot, KETZI production code, Android, Event Bridge v7, generic dispatcher v10, CircleCI configuration, or task catalog was changed.
+
+
+Version 6 hardening: the idempotency digest now binds the sanitized enum envelope to both the policy version and model ID, so cached advice cannot silently cross a policy/model revision. A pending reservation older than 45 seconds is changed to unavailable when encountered again. No automatic retry is attempted.
