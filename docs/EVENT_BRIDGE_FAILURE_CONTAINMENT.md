@@ -18,14 +18,14 @@ Convert CircleCI delivery events into trustworthy, auditable incident records, t
 - Store the external CircleCI event ID as the idempotency key.
 - Store project/pipeline/workflow/job identifiers, status, source branch/SHA, timestamp, role mapping, and SHA-256 of the exact raw body.
 - Preserve unknown or incomplete fields as unknown; never infer a branch or commit.
-- Deduplicate identical deliveries. If the same event ID arrives with a different payload digest, quarantine/reject it as an identity conflict.
+- Deduplicate identical deliveries. If the same event ID arrives with a different payload digest, persist an append-only conflict-quarantine record; never overwrite the original event.
 - Preserve source facts; keep processing state separate from source facts.
 
 ### Stage 3 — Authenticated webhook intake
 - Verify HMAC-SHA256 over the exact raw request body before parsing JSON.
 - Accept only the newest supported signature version; reject downgrade and malformed signature headers.
 - Enforce exact project UUID and project slug, bounded body size, strict content type, known event types, and UUID/SHA formats.
-- Return 2xx for an identical duplicate, 409 for event-ID/payload collision, and retryable 5xx only for transient storage failures.
+- Return 2xx for identical duplicates and for conflicts only after the conflicting digest is durably quarantined. Return retryable 5xx only when durable storage is unavailable. CircleCI retries non-2xx deliveries, so a permanent identity collision must not create an endless retry loop.
 - Do not execute code, parse commands, invoke a model, enqueue a task, or trust payload-supplied role names.
 - Subscribe to both job-completed and workflow-completed, but only job-level failed/error events can become repair candidates. Workflow-level completion is context, not a substitute for failed-job evidence.
 
@@ -49,6 +49,8 @@ Convert CircleCI delivery events into trustworthy, auditable incident records, t
 
 ### Event delivery and ordering
 - CircleCI retries non-2xx deliveries and can duplicate events. Event processing must be idempotent and tolerate out-of-order workflow/job events.
+- A reused event ID with a different raw-body digest is a security incident, not a retryable storage error. Persist both digests and the minimal project/event identity in `ci_webhook_delivery_conflicts`, acknowledge only after the quarantine insert succeeds, and never replace the original ledger row.
+- Do not persist raw webhook bodies in the conflict ledger; hashes and minimal identifiers are sufficient for collision evidence.
 - Keep source facts immutable. Derive current incident state from job/workflow identities and timestamps rather than arrival order.
 - Reconciliation may query CircleCI API for missed deliveries, but may only add evidence; it cannot approve or dispatch.
 
@@ -66,7 +68,7 @@ Convert CircleCI delivery events into trustworthy, auditable incident records, t
 ### Failure handling
 - Invalid webhook signature: reject, no ledger write.
 - Duplicate same ID and same digest: acknowledge, no second row.
-- Duplicate same ID and different digest: conflict, alert, no processing.
+- Duplicate same ID and different digest: persist a conflict-quarantine row, acknowledge with 2xx after durable persistence, alert, and do not process the conflicting payload.
 - Unknown job or role: quarantine for manual review.
 - Missing branch/SHA or stale commit: block proposal.
 - CircleCI API unavailable, approver not allowlisted, invalid OIDC signature/claims, expired attestation, or changed catalog: fail closed.
@@ -82,10 +84,18 @@ Convert CircleCI delivery events into trustworthy, auditable incident records, t
 
 ## Current implementation facts
 - ci_pipeline_events ledger is deployed.
-- circleci-event-bridge Edge Function v5 is active. It authenticates raw-body HMAC, checks exact project UUID and project slug, deduplicates by event ID, and compares payload digest on duplicate delivery.
+- circleci-event-bridge Edge Function v6 is active. It authenticates raw-body HMAC, checks exact project UUID and the currently configured project slug, deduplicates by event ID, compares payload digests, and durably quarantines a digest collision before acknowledging it with 2xx. `ci_webhook_delivery_conflicts` is append-only, forced-RLS, service-role INSERT-only, and currently empty.
+- Project slug identity remains a deployment gate: CircleCI documents different slug forms for GitHub OAuth (`github/` or `gh/`) and GitHub App (`circleci/<org-id>/<project-id>`). The configured `github/ketzi-ai-studio/New-new-import.` must be checked against Project Settings or an authenticated CircleCI project/pipeline response before webhook subscription. Do not broaden the allowlist to accept multiple guessed slugs.
 - Commander currently performs read/triage only and never enqueues recovery.
 - Proposal, approval-receipt, and one-use attestation schemas are deployed empty and locked.
 - OIDC diagnostic job only decodes claims and explicitly does not verify signatures.
 - CircleCI API approval verifier, OIDC signature/JWKS verifier, proposal creation RPC, atomic authorization/enqueue RPC, and proposal-bound dispatcher are not implemented.
 - No webhook delivery is confirmed; no event, proposal, receipt, or attestation is present.
 - Autonomous execution remains disabled; target cost is USD 0.00.
+
+
+## Delivery contract refinement — December 2026
+
+The deployed conflict-quarantine ledger was added in migration `ci_webhook_delivery_conflict_quarantine`. It stores the event ID, original and incoming SHA-256 digests, project identity, event type, and receipt time; it never stores the raw webhook body. The service role can INSERT but cannot SELECT through table grants; anonymous/authenticated roles have no access. RLS is enabled and forced. Updates and deletes are rejected by an append-only trigger.
+
+Edge Function v6 is active with `verify_jwt=false` because the function authenticates CircleCI using its own raw-body HMAC verification. A same-ID/same-digest retry returns 202 as an ignored duplicate. A same-ID/different-digest delivery is durably quarantined and then returns 202; if quarantine persistence fails, the function returns 503 so CircleCI can retry. No Commander action or queue operation is invoked by either path.
