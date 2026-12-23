@@ -1,101 +1,108 @@
-# Commander AI Advisor — deployment record and enablement gates
+# Commander AI Advisor — deployment and integration record
 
 Date: 2026-12-22
-Status: deployed, deliberately hard-disabled; advisory architecture only.
+Status: deployed, connected to Commander source as an optional adapter, but inference remains hard-disabled.
 
-## What was deployed
+## Selected AI and authority boundary
 
-Supabase project `wwdvdzasuhswjnsgkcpp` now has a dedicated Edge Function:
+- Model: `gemini-3.5-flash-lite`.
+- Role: non-authoritative diagnostic advisor to Commander.
+- Commander policy remains authoritative.
+- Gemini cannot access tools, select task IDs or paths, authorize Builder, approve proposals, enqueue tasks, dispatch robots, publish changes, or alter Event Bridge state.
+- The adapter discards model-authored prose and accepts only four validated enums. Commander recomputes policy independently.
 
-- Name: `commander-ai-advisor`
-- Version: `6`
-- Status: `ACTIVE` (deployed status; not enabled for inference)
-- JWT verification: `false` (custom Commander-only shared-secret authentication is enforced in-handler)
-- Model candidate compiled into source: `gemini-3.5-flash-lite`
-- Explicit source kill switch: `const ADVISOR_ENABLED = false`
+## Supabase Edge Function
 
-The handler first requires a dedicated `COMMANDER_ADVISOR_CALLER_SECRET` (minimum 32 characters) in `x-commander-internal-token`, then returns `503 advisor_disabled` while the source kill switch remains false. The endpoint cannot invoke Gemini while that hard-coded switch remains false. The secret has not been provisioned or inspected.
+- Project: `wwdvdzasuhswjnsgkcpp`
+- Function: `commander-ai-advisor`
+- Deployed version: `6`
+- Status: `ACTIVE` (deployment status only)
+- Platform JWT verification: `false`; the handler enforces a dedicated Commander-only shared secret before parsing requests.
+- Source kill switch: `const ADVISOR_ENABLED = false`.
+- Source digest: `baa2d95d0988a3b8c8c0b798372da69e6f936e83fa6df38a1cbc98dc06987810`.
 
-No Gemini key was read, created, changed, or transmitted. No request was sent to Google. No CircleCI event or real CI payload was sent to the advisor.
+The handler requires `COMMANDER_ADVISOR_CALLER_SECRET` (minimum 32 characters) in the `x-commander-internal-token` header. The secret has not been provisioned, read, or changed. Missing secret returns 503; invalid secret returns 401. Even with correct authentication, the hard-coded kill switch returns 503 before parsing the request or reading the Gemini API key.
 
-## Scope of this implementation
+No Gemini API key was read, created, changed, or transmitted. No request was sent to Google.
 
-The isolated handler contains:
-- POST-only interface and bounded request/response bodies.
-- An allowlisted five-field Commander request envelope: a bounded event key (hashed immediately and never sent to Google), plus four diagnostic enums: failure category, provider status class, evidence completeness, and deterministic policy retryability. Only the four enums reach Google.
-- Rejection of extra properties and arbitrary free-form text.
-- Fixed Gemini hostname and fixed model identifier.
-- Strict structured response schema with enumerated fields only.
-- Output validation and deterministic post-filtering.
-- A retry advisory is only representable for a complete, policy-approved CI infrastructure retry candidate; model output cannot authorize a retry or repair.
-- Fixed server-authored explanations; no model-authored shell commands, paths, task IDs, URLs, tool calls, approvals, or capabilities.
+## Durable idempotency, quota and retention
 
-## Important incomplete controls — do not enable yet
+The following database objects exist:
 
-This is not yet connected to Commander or Event Bridge. Before the kill switch can be removed, implementation must add:
+- `private.commander_ai_advisory_requests`
+- `private.commander_ai_advisory_daily_usage`
+- `public.commander_ai_advisory_begin`
+- `public.commander_ai_advisory_complete`
+- `public.commander_ai_advisory_unavailable`
 
-1. Server-side per-event idempotency and a durable request ceiling / daily quota.
-2. Service-to-service authorization restricted to the Commander runtime identity. JWT verification alone is not a sufficient authorization policy for enabling an internal advisor endpoint.
-3. A deterministic sanitizer at the Commander boundary, with proof that only the four enumerated fields can cross the boundary.
-4. Explicit user acceptance of Google Free-tier data-use terms before any real CI-derived data is sent.
-5. Confirmation in the actual Google AI Studio project that the Free tier is available for this exact project and model, without billing.
-6. An operational kill switch that can be disabled without redeploying, but cannot be enabled by a client request or an LLM.
-7. A policy rule that Gemini failure, timeout, malformed output, quota exhaustion, 403, 429, or 5xx results in deterministic fallback and never affects CI intake or authorization. The endpoint now marks provider failures as unavailable per event and does not retry them.
+Security metadata inspected after migration:
 
-No real CircleCI payload, logs, code, diffs, source identifiers, branch names, commit SHAs, workflow/job/run IDs, OIDC tokens, approval data, secrets, or personal/financial data may be sent to Gemini Free tier. Google says Free-tier content may be used to improve products; human reviewers may process it. The Free-tier availability is also project/account dependent and may be denied even when model metadata is visible.
+- Both private tables have RLS and FORCE RLS enabled, no policies, and no direct table grants to anon, authenticated, or service_role.
+- The three public RPCs are SECURITY DEFINER with an empty `search_path`.
+- RPC EXECUTE is granted to service_role only; anon/authenticated are denied.
+- The function's service_role client can invoke the RPCs without direct table access.
 
-## Provider selection
+Behavior:
 
-`gemini-3.5-flash-lite` is a currently documented stable model. Google's current pricing page lists Free-tier input and output tokens for this model, and states that Free-tier content is used to improve products. This does not guarantee that this particular Google project is eligible. If project eligibility is denied, stop; do not attach billing, add a card, buy prepay, or switch to a paid model.
+- Idempotency binds an event-key SHA-256 digest to the digest of the four enum fields, policy version, and model ID.
+- Same event and same input returns cached enum output; same event with changed input/policy/model is rejected as a digest conflict.
+- Concurrent duplicate reservations do not start a second inference.
+- A pending reservation older than 45 seconds becomes unavailable when encountered again; no automatic retry is launched.
+- Daily usage is serialized by a transaction advisory lock and capped at 50 accepted unique event keys per UTC day.
+- Request digests expire after 30 days; daily counters expire after 35 days. Lazy cleanup runs during the next authorized `commander_ai_advisory_begin` call; no scheduler or paid service is required.
+- Only hashes, enum metadata and enum results are stored. No raw event ID, payload, prompt, provider response, CI log, code, repository name, branch, SHA, UUID, approval evidence, OIDC token or secret is stored in the advisory tables.
 
-## Verified deployment result
+Latest migration: `20261223020759_commander_ai_advisor_bounded_retention_cleanup`.
 
-Supabase returned:
-- function slug: `commander-ai-advisor`
-- deployed version: `6`
-- status: `ACTIVE`
-- `verify_jwt=false` (custom Commander-only token required in-handler)
-- deployment source digest: `baa2d95d0988a3b8c8c0b798372da69e6f936e83fa6df38a1cbc98dc06987810`
+## Commander source integration
 
-The deployment result verifies publication of version 4, not runtime inference. No tests or synthetic inference calls were run, consistent with the architecture-first instruction.
+The private KETZI repository `ketzi-ai-studio/New-new-import.`, branch `main`, now contains an optional adapter in `robots/commander_ci_event_review.py`.
 
-## Non-changes
+- Latest adapter hardening commit: `bf71051a2ee77973bf4a1e9fed55035a8cbffbf7`.
+- The existing manual `factory-ci-event-review` job invokes Commander triage and already references the restricted CircleCI context `ketzi-event-bridge-review`.
+- The adapter makes no request unless `COMMANDER_ADVISOR_ENABLED=true` and `COMMANDER_ADVISOR_CALLER_SECRET` is present with at least 32 characters.
+- It considers only failed/error events on `main`, with a maximum of three advisor events per review run.
+- Because webhook metadata contains no root-cause logs, the current safe envelope is deliberately `UNKNOWN / none / partial / human_only`. The event key is sent only to the private Supabase endpoint, which hashes it before persistence; Gemini receives only the four enum values.
+- The adapter rejects redirects, caps response size/time, validates the exact output enums, discards model-authored prose, and treats endpoint/provider failures as unavailable.
+- AI output is recorded only in the Commander report. It does not change event state, triage decisions, Builder authorization, or dispatch.
 
-No changes to the eight robots, private KETZI repository, Android app, Event Bridge v7, generic dispatcher v10, database schema, CircleCI settings, or production task catalog. No autonomous execution enabled. No billing or paid service activated.
+The CircleCI context exists in the job configuration, but no new secret values were provisioned or read. To prepare a later controlled activation, an owner would need to add the caller secret to the restricted context and set the opt-in flag there. Do not do so until all provider/privacy gates are satisfied.
+
+## Provider and privacy gates
+
+Google's current model documentation lists Gemini 3.5 Flash-Lite as generally available. Free-tier eligibility is account/project dependent; free-tier content may be used to improve Google products. No billing or card is permitted.
+
+Before any inference:
+1. Confirm this exact Google AI Studio project is eligible for the free tier without billing.
+2. Obtain explicit acceptance of Google's applicable Free-tier data-use terms.
+3. Provision a dedicated Gemini key only in Supabase Edge Function secrets; do not reuse KETZI's financial-advisor credential.
+4. Provision the Commander caller secret securely in Supabase and the restricted CircleCI context.
+5. Review and deliberately change the server-side hard kill switch in a separate deployment.
+6. Start with synthetic, non-sensitive enum-only input; do not send real CI logs, source code or repository identifiers.
+
+If Free-tier access is unavailable, stop. Do not attach a card, enable billing, buy credits, or fall back to a paid model.
+
+## Five-stage Event Bridge status
+
+1. Factory audit: completed; existing Commander event-review path and policy boundaries inspected.
+2. Event ledger: `public.ci_pipeline_events` exists with RLS/FORCE RLS and no anon/authenticated access.
+3. Webhook intake: `circleci-event-bridge` is deployed at v7, validates CircleCI HMAC-SHA256 v1, stores one event per event ID, and quarantines ID/digest conflicts. It never dispatches.
+4. Commander connection: manual deterministic triage exists; optional Gemini adapter is now connected in source but remains disabled. No real event delivery was confirmed; the event ledger was empty at the last inspected status query.
+5. Deployment: CircleCI configuration contains a manual `deploy-event-bridge` workflow with an approval hold and restricted `ketzi-supabase-deploy` context. `run_mode` defaults to `disabled`; no deployment workflow was triggered. This is approval-gated manual deployment, not automatic deployment on every push.
+
+## Safety non-changes
+
+- No changes to the eight robot definitions or `robots/registry.json`.
+- No Android, Smart Kart, GLAM, Comunidad, Finanzas, Room, APK, or production application changes.
+- No changes to generic dispatcher v10 or its two-task allowlist.
+- No recovery task was enqueued; no Builder assignment was authorized.
+- Autonomous execution remains disabled.
+- No CircleCI workflow was triggered, no Gemini request was made, and no billing/card/paid service was activated.
 
 ## References
 
-- Gemini model list: https://aistudio.google.com/docs/models
-- Gemini pricing: https://aistudio.google.com/docs/pricing
-- Gemini API terms: https://ai.google.dev/gemini-api/terms
-- Gemini Free-tier eligibility discussion and Google response: https://discuss.ai.google.dev/t/ai-studio-shows-free-tier-but-gemini-api-generation-returns-http-403/211152
-- Supabase Edge Function secrets: https://supabase.com/docs/guides/functions/secrets
+- CircleCI outbound webhooks: https://circleci.com/docs/guides/integration/outbound-webhooks/
 - Supabase Edge Function authentication: https://supabase.com/docs/guides/functions/auth
-
-
-## Version 6 — service identity, durable idempotency, and daily ceiling
-
-Version 5 is deployed but remains hard-disabled for inference.
-
-- A custom internal credential is required in `x-commander-internal-token`. The expected value is read only from `COMMANDER_ADVISOR_CALLER_SECRET`; values shorter than 32 characters are treated as unconfigured. The credential is not provisioned, retrieved, or exposed in this work.
-- Platform JWT verification is disabled because this is a server-to-server endpoint; the function performs its own mandatory authentication before parsing any request. Missing auth configuration returns 503; invalid credentials return 401.
-- The request envelope contains an event key plus four strict enums. The event key is SHA-256 hashed immediately and is never sent to Gemini. Only the four enums reach Google.
-- New private tables: `private.commander_ai_advisory_requests` and `private.commander_ai_advisory_daily_usage`. Both have RLS and FORCE RLS enabled, no direct grants (including service_role), and no policies.
-- Three public-schema RPCs are executable only by `service_role`: `commander_ai_advisory_begin`, `commander_ai_advisory_complete`, and `commander_ai_advisory_unavailable`. They are SECURITY DEFINER with an empty search_path. Anonymous, authenticated, and PUBLIC execution is revoked.
-- Idempotency binds an event-key digest to a digest of the four enums plus policy version and model ID. Replays return cached enum results; changed input/policy/model for the same event is a conflict; concurrent pending work is not duplicated.
-- Daily usage is serialized by a transaction advisory lock and capped at 50 accepted unique event keys per UTC day. Failed provider attempts are marked unavailable and do not trigger automatic retries.
-- No raw event key, request body, prompt, provider response, CI log, code, repository identifier, SHA, UUID, approval evidence, token, or secret is stored in these advisory tables.
-- The request ceiling is currently a hard-coded database limit of 50/day. A pending reservation older than 45 seconds is marked unavailable on the next duplicate request; this prevents a crashed invocation from remaining permanently pending. Retention cleanup for expired rows is not yet scheduled; rows carry a 30-day expiry marker.
-
-The deployment is not connected to Commander/Event Bridge. `ADVISOR_ENABLED=false` remains a source-level kill switch. No Gemini API request has been made. The Gemini key and Commander caller secret have not been read, created, or changed.
-
-## Remaining gates
-
-1. Provision a high-entropy Commander caller secret through Supabase's secret manager and securely deliver it to the Commander runtime; never put it in GitHub or chat.
-2. Add the deterministic sanitizer and invoke this endpoint from Commander, while keeping the endpoint hard-disabled.
-3. Confirm Google AI Studio Free-tier eligibility for this exact project/model without billing, and obtain explicit user acceptance of Google's Free-tier data-use terms before any inference.
-4. Decide and implement bounded retention cleanup for expired advisory records.
-5. Only then consider a controlled synthetic non-sensitive inference; do not enable real CI-derived inputs until privacy review is complete.
-
-
-Version 6 follow-up: the idempotency input digest now includes the policy version and model identifier as well as the four sanitized enums. This prevents a cached response from being reused across a policy/model change. The pending reservation is also fail-closed after 45 seconds when the same event is seen again. The original private-schema RPC prototypes were removed; only the three service_role-only public RPC entry points remain.
+- Supabase Edge Function secrets: https://supabase.com/docs/guides/functions/secrets
+- Gemini 3.5 Flash-Lite: https://docs.cloud.google.com/gemini/platform/models/guides/gemini-3-5-flash-lite
+- Gemini API pricing: https://ai.google.dev/gemini-api/docs/pricing
