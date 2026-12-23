@@ -258,3 +258,12 @@ This is a dormant, isolated ledger only. No attestation writer, authorization RP
 A source-level and live-schema audit was added in `docs/REDTEAM_EVENT_BRIDGE_RUNTIME_AUDIT.md`. It confirms that Event Bridge v7 only authenticates and records events; the existing generic dispatcher v10 remains limited to its two existing task IDs; and the private recovery execution ledger is isolated and dormant. The audit also records that ingress may store events with unknown roles or missing branch/SHA, so Commander must re-evaluate all eligibility from trusted database policy before drafting a proposal. The generic queue and dispatcher must not be reused for recovery.
 
 The next implementation gate is not "connect webhook to Commander." It is: define and review one dedicated recovery task/handler, then build the narrow proposal and verifier RPCs around that exact task. Until that catalog entry and handler exist, no authorization or dispatch path should be enabled.
+
+
+## Commander AI advisory layer
+
+The AI advisor is a separate, non-authoritative analysis component. Its provider, privacy restrictions, strict input minimization, response schema, and zero-cost fail-closed behavior are specified in `docs/COMMANDER_AI_ADVISORY_LAYER.md`.
+
+The proposed Free-tier model is `gemini-3.5-flash-lite`, subject to project eligibility and quota. Do not send raw CircleCI payloads/logs, source code, diffs, private identifiers, credentials, approval evidence, or personal data to an unpaid model. Only a deterministic sanitizer may pass generic failure categories and fixed non-sensitive descriptions. Because unpaid Gemini content may be used to improve Google's products and may be reviewed by humans, any inability to prove safe minimization means no model call.
+
+Gemini output is untrusted advisory text/structured data only. It has no tools or credentials and cannot create tasks, authorize repairs, approve proposals, dispatch pipelines, or overrule deterministic Commander policy. If the free model is unavailable or ineligible, Commander continues without AI; no paid fallback is permitted.
