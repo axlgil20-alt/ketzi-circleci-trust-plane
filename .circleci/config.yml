@@ -1,0 +1,67 @@
+version: 2.1
+
+parameters:
+  run_mode:
+    type: enum
+    enum: ["disabled", "probe"]
+    default: "disabled"
+
+jobs:
+  oidc-v3-claim-probe:
+    docker:
+      - image: cimg/python:3.12
+    resource_class: small
+    steps:
+      # Intentionally no checkout, no contexts, no secrets, and no private-repo scripts.
+      - run:
+          name: Inspect non-secret OIDC V3 claims (diagnostic only)
+          command: |
+            set -eu
+            test "${CIRCLE_BRANCH:-}" = "main"
+            test -n "${CIRCLE_OIDC_TOKEN_V3:-}"
+            python3 - <<'PY'
+            import base64
+            import json
+            import os
+            import sys
+
+            token = os.environ.get("CIRCLE_OIDC_TOKEN_V3", "")
+            parts = token.split(".")
+            if len(parts) != 3:
+                print("OIDC_V3_PROBE=invalid_token_shape")
+                sys.exit(1)
+
+            payload = parts[1]
+            payload += "=" * (-len(payload) % 4)
+            try:
+                claims = json.loads(base64.urlsafe_b64decode(payload.encode("ascii")))
+            except Exception:
+                print("OIDC_V3_PROBE=invalid_payload")
+                sys.exit(1)
+
+            # This job deliberately does NOT verify the JWT signature. These values
+            # are diagnostic observations only and must never authorize a deployment.
+            allowed = (
+                "iss",
+                "aud",
+                "iat",
+                "exp",
+                "oidc.circleci.com/org-id",
+                "oidc.circleci.com/project-id",
+                "oidc.circleci.com/checkout-source",
+                "oidc.circleci.com/checkout-ref",
+                "oidc.circleci.com/config-source",
+                "oidc.circleci.com/config-ref",
+            )
+            print("OIDC_V3_SIGNATURE_VERIFIED=false")
+            for key in allowed:
+                if key in claims:
+                    print(f"{key}={json.dumps(claims[key], separators=(',', ':'))}")
+            PY
+
+workflows:
+  trust-plane-oidc-diagnostic:
+    when:
+      equal: ["probe", << pipeline.parameters.run_mode >>]
+    jobs:
+      - oidc-v3-claim-probe
