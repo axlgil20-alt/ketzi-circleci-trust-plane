@@ -62,7 +62,7 @@ The private KETZI repository `ketzi-ai-studio/New-new-import.`, branch `main`, n
 - The existing manual `factory-ci-event-review` job invokes Commander triage and already references the restricted CircleCI context `ketzi-event-bridge-review`.
 - The adapter makes no request unless `COMMANDER_ADVISOR_ENABLED=true` and `COMMANDER_ADVISOR_CALLER_SECRET` is present with at least 32 characters.
 - It considers only failed/error events on `main`, with a maximum of three advisor events per review run.
-- Because webhook metadata contains no root-cause logs, the current safe envelope is deliberately `UNKNOWN / none / partial / human_only`. The event key is sent only to the private Supabase endpoint, which hashes it before persistence; Gemini receives only the four enum values.
+- Because webhook metadata contains no root-cause logs, the current safe envelope uses `TEST_FAILURE` for failed QA-role jobs, `QUALITY_GATE_FAILURE` for failed independent review roles, and `UNKNOWN` for other roles; provider status remains `none`, evidence `partial`, and retryability `human_only`. The event key is sent only to the private Supabase endpoint, which hashes it before persistence; Gemini receives only the four enum values.
 - The adapter rejects redirects, caps response size/time, validates the exact output enums, discards model-authored prose, and treats endpoint/provider failures as unavailable.
 - AI output is recorded only in the Commander report. It does not change event state, triage decisions, Builder authorization, or dispatch.
 
