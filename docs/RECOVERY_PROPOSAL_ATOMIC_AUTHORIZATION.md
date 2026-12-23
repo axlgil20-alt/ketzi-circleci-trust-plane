@@ -85,7 +85,8 @@ A re-proposal after expiry is a new proposal version with a fresh human approval
 CircleCI approval jobs are workflow orchestration records. CircleCI documents that the workflow jobs endpoint exposes approval job type/status and `approved_by`; the workflow ID and approval job ID bind the approval to the workflow. The privileged verifier must fetch the authoritative workflow job list using a narrowly scoped CircleCI API credential and check:
 
 - Approval job is the exact expected job in the proposal's workflow and project.
-- Job type is `approval`, status is `success`, and `approved_by` is present and is the permitted human approver.
+- Job type is `approval`, status is `success`, and `approved_by` is present and matches an explicit server-side approver allowlist.
+- Do not assume the CircleCI hold itself restricts who may approve: CircleCI documents that users with repository push access can approve. The hold is a pause, not an identity/authorization boundary. The downstream verifier must enforce the allowlist before any privileged context or enqueue is reached.
 - Workflow and source project match the proposal.
 - Approval happened after proposal creation and before `expires_at`.
 - No cancellation, replacement, stale attempt, or mismatch exists.
