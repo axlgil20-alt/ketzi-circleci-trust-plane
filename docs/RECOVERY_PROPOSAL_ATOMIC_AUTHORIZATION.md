@@ -20,7 +20,7 @@ The proposal schema should reference `ci_pipeline_events(event_id)`, not duplica
 
 ### `public.ci_recovery_proposals`
 
-One row represents one proposal version. The additive schema has now been deployed to Supabase project `wwdvdzasuhswjnsgkcpp` with the constraints and fields below. No proposal rows have been created. All privileges are revoked from `PUBLIC`, `anon`, `authenticated`, and `service_role`; RLS is enabled and forced, with no policies. The table is intentionally inert until narrowly scoped server-side functions are implemented.
+One row represents one proposal version. The additive schema has now been deployed to Supabase project `wwdvdzasuhswjnsgkcpp` with the constraints and fields below. No proposal rows have been created. All privileges are revoked from `PUBLIC`, `anon`, `authenticated`, and `service_role`; RLS is enabled and forced, with no policies. The table is intentionally inert until narrowly scoped server-side functions are implemented. Follow-up migrations `ci_recovery_schema_immutability_guards` and `ci_recovery_proposal_expiry_transition_guard` add a database trigger that freezes proposal identity/policy fields, restricts state transitions, and rejects approvals at or after expiry.
 
 Deployed columns:
 
@@ -53,7 +53,7 @@ Constraints and indexes:
 
 ### `public.ci_recovery_approval_receipts`
 
-The receipt table has also been deployed, empty, with all privileges revoked from `PUBLIC`, `anon`, `authenticated`, and `service_role`; RLS is enabled and forced, with no policies. It is intentionally inaccessible until the atomic authorization function exists.
+The receipt table has also been deployed, empty, with all privileges revoked from `PUBLIC`, `anon`, `authenticated`, and `service_role`; RLS is enabled and forced, with no policies. A database trigger rejects all UPDATE and DELETE operations. It is intentionally inaccessible until the atomic authorization function exists.
 
 Append-only evidence, one receipt per consumed proposal:
 
@@ -140,7 +140,7 @@ The dispatcher accepts only a proposal UUID or a queue-task UUID created by the 
 - Event ledger and HMAC-verifying intake Edge Function: deployed; webhook subscription/signing secret not yet verified as configured.
 - Commander event review: read/triage only; no enqueue.
 - Approval expiry fail-closed and fixed empty search_path on inspected factory SECURITY DEFINER functions: deployed.
-- Proposal and receipt tables: deployed as empty, locked schema only; no runtime role has table privileges.
+- Proposal and receipt tables: deployed as empty, locked schema only; no runtime role has table privileges. Proposal identity/policy fields are trigger-immutable; receipt rows are append-only.
 - CircleCI approval verifier and OIDC signature verifier: not implemented.
 - Atomic authorization/enqueue RPC: not implemented; no function can consume a proposal or enqueue from this schema.
 - Proposal-bound dispatcher: not implemented.
