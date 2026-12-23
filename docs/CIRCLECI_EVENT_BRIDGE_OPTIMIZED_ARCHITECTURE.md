@@ -240,3 +240,14 @@ This is an architectural hard stop, not a test failure. It prevents the new reco
 ### Supabase security-advisor note
 
 The current Supabase security checks return one warning: `extension_in_public` for `pg_net` installed in the `public` schema. The existing shared-queue dispatch trigger calls `net.http_post`, so do not move or reinstall the extension as an isolated cleanup without first reviewing dependent objects and the supported extension migration path. This warning is recorded as a separate hardening item; it does not justify changing the existing dispatch trigger or broadening permissions. The new recovery lane must not depend on this shared trigger.
+
+
+## Implementation progress — isolated execution lane created
+
+Applied Supabase migration `20261223013833_ci_recovery_isolated_execution_lane`.
+
+It creates `private.ci_recovery_execution_tasks`, a non-exposed execution ledger with foreign keys to the recovery proposal, OIDC attestation, and CircleCI event. It binds the exact task ID, role, commit, catalog/path/task-payload digests, zero-cost policy, bounded attempts, and a maximum 30-minute execution window. Raw commands and prompts are not stored.
+
+The table has RLS + FORCE RLS, no grants to `PUBLIC`, `anon`, `authenticated`, or `service_role`; only the database owner has direct table privileges. Its guard trigger prevents deletion, identity changes, invalid state transitions, stale-lease completion, and invalid reclaim attempts. Structural metadata confirms the table exists, the guard trigger is installed, and it has zero rows.
+
+This is a dormant, isolated ledger only. No attestation writer, authorization RPC, claim RPC, worker, or catalog task is deployed. No task can be executed through this table yet. The existing generic queue and its dispatch trigger were not modified.
