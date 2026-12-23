@@ -8,7 +8,7 @@ Status: deployed, deliberately hard-disabled; advisory architecture only.
 Supabase project `wwdvdzasuhswjnsgkcpp` now has a dedicated Edge Function:
 
 - Name: `commander-ai-advisor`
-- Version: `5`
+- Version: `6`
 - Status: `ACTIVE` (deployed status; not enabled for inference)
 - JWT verification: `false` (custom Commander-only shared-secret authentication is enforced in-handler)
 - Model candidate compiled into source: `gemini-3.5-flash-lite`
@@ -82,10 +82,10 @@ Version 5 is deployed but remains hard-disabled for inference.
 - The request envelope contains an event key plus four strict enums. The event key is SHA-256 hashed immediately and is never sent to Gemini. Only the four enums reach Google.
 - New private tables: `private.commander_ai_advisory_requests` and `private.commander_ai_advisory_daily_usage`. Both have RLS and FORCE RLS enabled, no direct grants (including service_role), and no policies.
 - Three public-schema RPCs are executable only by `service_role`: `commander_ai_advisory_begin`, `commander_ai_advisory_complete`, and `commander_ai_advisory_unavailable`. They are SECURITY DEFINER with an empty search_path. Anonymous, authenticated, and PUBLIC execution is revoked.
-- Idempotency binds an event-key digest to an input digest. Replays return cached enum results; changed input for the same event is a conflict; concurrent pending work is not duplicated.
+- Idempotency binds an event-key digest to a digest of the four enums plus policy version and model ID. Replays return cached enum results; changed input/policy/model for the same event is a conflict; concurrent pending work is not duplicated.
 - Daily usage is serialized by a transaction advisory lock and capped at 50 accepted unique event keys per UTC day. Failed provider attempts are marked unavailable and do not trigger automatic retries.
 - No raw event key, request body, prompt, provider response, CI log, code, repository identifier, SHA, UUID, approval evidence, token, or secret is stored in these advisory tables.
-- The request ceiling is currently a hard-coded database limit of 50/day. Retention cleanup for expired rows is not yet scheduled; rows carry a 30-day expiry marker.
+- The request ceiling is currently a hard-coded database limit of 50/day. A pending reservation older than 45 seconds is marked unavailable on the next duplicate request; this prevents a crashed invocation from remaining permanently pending. Retention cleanup for expired rows is not yet scheduled; rows carry a 30-day expiry marker.
 
 The deployment is not connected to Commander/Event Bridge. `ADVISOR_ENABLED=false` remains a source-level kill switch. No Gemini API request has been made. The Gemini key and Commander caller secret have not been read, created, or changed.
 
@@ -96,3 +96,6 @@ The deployment is not connected to Commander/Event Bridge. `ADVISOR_ENABLED=fals
 3. Confirm Google AI Studio Free-tier eligibility for this exact project/model without billing, and obtain explicit user acceptance of Google's Free-tier data-use terms before any inference.
 4. Decide and implement bounded retention cleanup for expired advisory records.
 5. Only then consider a controlled synthetic non-sensitive inference; do not enable real CI-derived inputs until privacy review is complete.
+
+
+Version 6 follow-up: the idempotency input digest now includes the policy version and model identifier as well as the four sanitized enums. This prevents a cached response from being reused across a policy/model change. The pending reservation is also fail-closed after 45 seconds when the same event is seen again. The original private-schema RPC prototypes were removed; only the three service_role-only public RPC entry points remain.
