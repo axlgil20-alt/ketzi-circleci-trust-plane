@@ -155,7 +155,7 @@ The dispatcher accepts only a proposal UUID or a queue-task UUID created by the 
 
 ## Current implementation status
 
-- Event ledger and HMAC-verifying intake Edge Function: deployed; webhook subscription/signing secret not yet verified as configured.
+- Event ledger and HMAC-verifying intake Edge Function: deployed. Edge Function v5 now enforces the exact CircleCI project slug and checks the stored payload digest when a duplicate event ID is received; a reused event ID with different signed content is rejected with HTTP 409. Webhook subscription/signing secret are not yet verified as configured.
 - Commander event review: read/triage only; no enqueue.
 - Approval expiry fail-closed and fixed empty search_path on inspected factory SECURITY DEFINER functions: deployed.
 - Proposal, receipt, and verification-attestation tables: deployed empty and locked; no runtime role has table privileges. Proposal identity/policy fields are trigger-immutable; receipts are append-only; attestations permit only one-time consumption before a five-minute expiry. Attestation table verified with forced RLS, zero rows, zero runtime grants, SECURITY INVOKER guard, and empty search_path.
