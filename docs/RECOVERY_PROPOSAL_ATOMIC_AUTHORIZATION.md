@@ -20,7 +20,9 @@ The proposal schema should reference `ci_pipeline_events(event_id)`, not duplica
 
 ### `public.ci_recovery_proposals`
 
-One row represents one proposal version. Suggested columns:
+One row represents one proposal version. The additive schema has now been deployed to Supabase project `wwdvdzasuhswjnsgkcpp` with the constraints and fields below. No proposal rows have been created. All privileges are revoked from `PUBLIC`, `anon`, `authenticated`, and `service_role`; RLS is enabled and forced, with no policies. The table is intentionally inert until narrowly scoped server-side functions are implemented.
+
+Deployed columns:
 
 - `id uuid primary key`
 - `event_id text not null references public.ci_pipeline_events(event_id)`
@@ -50,6 +52,8 @@ Constraints and indexes:
 - The row's event identity, task identity, source SHA, catalog/path fingerprints, cost ceiling, and creation/expiry facts are immutable. State changes only through narrowly scoped database functions.
 
 ### `public.ci_recovery_approval_receipts`
+
+The receipt table has also been deployed, empty, with all privileges revoked from `PUBLIC`, `anon`, `authenticated`, and `service_role`; RLS is enabled and forced, with no policies. It is intentionally inaccessible until the atomic authorization function exists.
 
 Append-only evidence, one receipt per consumed proposal:
 
@@ -136,9 +140,9 @@ The dispatcher accepts only a proposal UUID or a queue-task UUID created by the 
 - Event ledger and HMAC-verifying intake Edge Function: deployed; webhook subscription/signing secret not yet verified as configured.
 - Commander event review: read/triage only; no enqueue.
 - Approval expiry fail-closed and fixed empty search_path on inspected factory SECURITY DEFINER functions: deployed.
-- Proposal and receipt tables: not deployed.
+- Proposal and receipt tables: deployed as empty, locked schema only; no runtime role has table privileges.
 - CircleCI approval verifier and OIDC signature verifier: not implemented.
-- Atomic authorization/enqueue RPC: not implemented.
+- Atomic authorization/enqueue RPC: not implemented; no function can consume a proposal or enqueue from this schema.
 - Proposal-bound dispatcher: not implemented.
 - Autonomous execution: disabled.
 
