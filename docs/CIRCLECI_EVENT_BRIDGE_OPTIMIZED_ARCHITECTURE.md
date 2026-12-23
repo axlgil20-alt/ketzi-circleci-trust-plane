@@ -235,3 +235,8 @@ There is no reviewed Event Bridge recovery task in the current robot catalog, an
 - The existing shared queue has an external HTTP side-effect trigger for the two task IDs named above. Recovery must remain outside that queue.
 
 This is an architectural hard stop, not a test failure. It prevents the new recovery mechanism from accidentally activating the existing Smart Kart/Commander dispatch path.
+
+
+### Supabase security-advisor note
+
+The current Supabase security checks return one warning: `extension_in_public` for `pg_net` installed in the `public` schema. The existing shared-queue dispatch trigger calls `net.http_post`, so do not move or reinstall the extension as an isolated cleanup without first reviewing dependent objects and the supported extension migration path. This warning is recorded as a separate hardening item; it does not justify changing the existing dispatch trigger or broadening permissions. The new recovery lane must not depend on this shared trigger.
