@@ -159,3 +159,34 @@ Default all to disabled except the already-deployed authenticated intake, subjec
 - Supabase Edge Function secrets: https://supabase.com/docs/guides/functions/secrets
 - Supabase database function security and EXECUTE grants: https://supabase.com/docs/guides/database/functions
 - GitHub ruleset availability: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets
+
+
+## 8. Failure taxonomy — improve "repair" into the right action
+
+A failed CircleCI run must not automatically mean "send Builder." Commander should classify the failure into one of five bounded outcomes:
+
+| Failure class | Correct response | Builder? |
+|---|---|---|
+| Transient CI infrastructure (runner unavailable, temporary service/network outage) | One bounded retry of the same immutable commit, only after confirming the failure is transient and the prior run is terminal | No |
+| Deterministic build or code/test defect | Draft a task-specific proposal bound to the failing job, exact commit, catalog task, and allowed paths | Yes, after independent approval |
+| Credentials, authorization, billing/quota, or policy failure | Stop and request human intervention; never rotate secrets, change permissions, or bypass policy automatically | No |
+| Cancelled, superseded, stale, or unauthorized run | Mark non-repairable; do not retry or create a proposal | No |
+| Unknown, contradictory, or insufficient evidence | Quarantine for diagnosis; do not guess a role or task | No |
+
+### Retry is not repair
+
+A retry re-executes the same immutable source and configuration. It must have a separate retry policy from Builder code changes, with a strict attempt budget and a new CircleCI run ID linked to the original event. A retry must not modify source, change task parameters, or bypass an approval gate. Because CircleCI POST operations can be non-idempotent, a timed-out trigger request must be reconciled by querying CircleCI before another POST is sent.
+
+### Builder assignment is a capability grant
+
+A Builder proposal should be created only when all of the following are true:
+
+- A terminal failed job event is linked to an exact project, workflow, job, full commit SHA, and `main` ref.
+- The job name maps to one implemented handler and one exact catalog task.
+- The catalog task is currently approved, not blocked/completed, and has `max_cost_usd = 0` with paid fallback disabled.
+- The task's literal allowed paths do not intersect protected paths.
+- The proposed patch size, file count, context, and output limits are bounded.
+- The proposal expires quickly and cannot be edited after approval.
+- The independent human/OIDC verifier binds approval to this exact proposal and source revision.
+
+Commander may recommend a repair, but it must not invent a task, broaden allowed paths, unblock a catalog item, or approve its own proposal. Builder receives only the narrow task capability represented by the consumed authorization receipt and isolated execution record.
